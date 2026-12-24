@@ -1,0 +1,39 @@
+name: Publish Studio Manager 0.1.4
+on:
+  push:
+    branches: [studio-manager-v0.1.4-publish]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'rodrigoblergh/effects-studio' && github.ref == 'refs/heads/studio-manager-v0.1.4-publish'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish only Studio Manager
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip=Studio-Manager-0.1.4.zip
+          tag=studio-manager-v0.1.4
+          feed=studio-manager-updates
+          echo '422cde4bf7b43dc26b3953d1c5872c89f432b53f2a8c8ae4ecaff00d3a72952d  Studio-Manager-0.1.4.zip' | sha256sum -c -
+          echo '9da5779af321e1a83826f1b65b4d78347c46284ff6f7c67c8831d4cf4a11ad27  stable.json' | sha256sum -c -
+          gh release download "$feed" -p stable.json -D old
+          echo 'ed8bc5cbd440f29ea04f4332eaf81637a9e9f7d6ddf4dcf234182d45d082a9f9  old/stable.json' | sha256sum -c -
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "$zip" --target "$GITHUB_SHA" --latest=false --title 'Studio Manager 0.1.4' --notes 'Install Toolbar Studio from the library and receive its signed updates. Stable checks now discover newly listed tools and show an optional one-time Windows alert. Extract the ZIP and run InstallStudioManager.exe for a fresh install.'
+          fi
+          gh release download "$tag" -p "$zip" -D verify
+          cmp "$zip" "verify/$zip"
+          gh release download "$feed" -p stable.json -D current
+          cmp current/stable.json old/stable.json
+          if ! gh release upload "$feed" stable.json --clobber; then
+            gh release upload "$feed" old/stable.json || true
+            exit 1
+          fi
+          gh release download "$feed" -p stable.json -D verify
+          cmp stable.json verify/stable.json
